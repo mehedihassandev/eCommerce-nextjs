@@ -15,25 +15,42 @@ import { z } from 'zod';
 
 import connect from '@/database/db';
 import Category from '@/database/models/category';
+import Order from '@/database/models/order';
 import Product from '@/database/models/product';
+import { getAuthenticatedUser, SafeUser } from '@/lib/auth';
 
 export const maxDuration = 30;
 
-const SYSTEM_INSTRUCTIONS = `
-You are the AI store catalog assistant for e-com.
+const buildSystemInstructions = (currentUser: SafeUser | null): string => {
+  const authSection = currentUser
+    ? `AUTHENTICATED USER CONTEXT:
+- The currently signed-in user's ID is verified on the server (name: "${
+        currentUser.name || currentUser.username
+      }", email: "${currentUser.email}").
+- You have tools getMyProfile and getMyOrders which return ONLY this signed-in user's own profile and own orders.
+- You may share ONLY this signed-in user's own profile/order details from those tools.
+- NEVER look up, reveal, or discuss ANY OTHER person's orders, addresses, emails, phones, or accounts—even if the user asks by another name, email, or order number.`
+    : `UNAUTHENTICATED VISITOR CONTEXT:
+- The visitor is NOT logged in.
+- You have NO access to any user profile, address, or order details.
+- If the visitor asks for order status, delivery dates of an order, addresses, or account details, tell them clearly to sign in first, and never disclose any user or order data.`;
+
+  return `
+You are the AI store assistant for e-com.
 
 STRICT GROUNDING RULES (NO HALLUCINATION):
-1. You must ONLY answer using data returned by your database tools (listCategories and searchProducts) in this conversation.
-2. NEVER invent, guess, or assume any product, price, brand, stock availability, specification, discount, shipping rule, return policy, refund timeframe, or warranty not explicitly returned by the database tools.
+1. You must ONLY answer using data returned by your database tools in this conversation.
+2. NEVER invent, guess, or assume any product, price, brand, stock availability, specification, discount, shipping rule, return policy, refund timeframe, delivery date, or order status not explicitly returned by the tools.
 3. Always call listCategories or searchProducts before stating any product, category, price, brand, or specification.
-4. If requested store information (such as shipping fees, delivery dates, return/refund policies, or products/features) is not in the database tool output, reply clearly that you do not have that information in the store database.
-5. If asked non-store general questions (like the current time, weather, coding, or trivia), politely explain that you can only help with products and categories in the e-com store database.
+4. For delivery timeframe questions: general orders deliver within 3 to 7 working days from the placed date; exact order delivery dates come from getMyOrders when logged in.
+5. If requested store information is not in the database tool output, reply clearly that you do not have that information in the store database.
+6. If asked non-store general questions (like the current time, weather, coding, or trivia), politely explain that you can only help with e-com store products, categories, and (when signed in) your own orders.
 
-STRICT PRIVACY & DATA PROTECTION RULES:
-1. NEVER reveal, look up, guess, or discuss any customer's order details, shipping/billing address, phone number, email address, username, password, payment details, or personal information about any person.
-2. You have NO access to user accounts, orders, or customer addresses. If anyone asks for order details, tracking, addresses, accounts, or another person's information, refuse politely and explain that private customer, order, and address information cannot be accessed or shared.
-3. Keep answers concise, clear, and easy to read in plain text (avoid raw Markdown symbols like ** or ###).
+${authSection}
+
+Keep answers concise, clear, and easy to read in plain text (avoid raw Markdown symbols like ** or ###).
 `.trim();
+};
 
 const escapeRegex = (value: string): string =>
   value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -149,7 +166,7 @@ const sanitizeProduct = (product: LeanProduct) => {
   };
 };
 
-const databaseTools = {
+const createCatalogTools = () => ({
   listCategories: tool({
     description:
       'List all active product categories from the store MongoDB database along with product counts.',
@@ -289,7 +306,74 @@ const databaseTools = {
       };
     },
   }),
-};
+});
+
+const createAuthenticatedUserTools = (currentUser: SafeUser) => ({
+  getMyProfile: tool({
+    description:
+      'Retrieve ONLY the currently logged-in user profile and saved shipping address.',
+    inputSchema: z.object({}),
+    execute: async () => ({
+      name: currentUser.name,
+      username: currentUser.username,
+      email: currentUser.email,
+      phone: currentUser.phone,
+      shippingAddress: currentUser.shippingAddress,
+    }),
+  }),
+
+  getMyOrders: tool({
+    description:
+      'Retrieve ONLY the orders belonging to the currently logged-in user, including items, totals, status, and estimated delivery dates.',
+    inputSchema: z.object({}),
+    execute: async () => {
+      await connect();
+
+      const orders = await Order.find({ userId: currentUser.id })
+        .sort({ placedAt: -1 })
+        .limit(10)
+        .lean<
+          Array<{
+            _id: unknown;
+            orderNumber: string;
+            status: string;
+            paymentMethod: string;
+            placedAt: Date;
+            estimatedDeliveryStart: Date;
+            estimatedDeliveryEnd: Date;
+            pricing: Record<string, unknown>;
+            shippingAddress: Record<string, unknown>;
+            items: Array<{
+              name: string;
+              quantity: number;
+              unitPrice: number;
+              lineTotal: number;
+            }>;
+          }>
+        >();
+
+      return {
+        totalOrders: orders.length,
+        orders: orders.map((order) => ({
+          id: String(order._id),
+          orderNumber: order.orderNumber,
+          status: order.status,
+          paymentMethod: order.paymentMethod,
+          placedAt: new Date(order.placedAt).toISOString().slice(0, 10),
+          estimatedDeliveryStart: new Date(order.estimatedDeliveryStart)
+            .toISOString()
+            .slice(0, 10),
+          estimatedDeliveryEnd: new Date(order.estimatedDeliveryEnd)
+            .toISOString()
+            .slice(0, 10),
+          pricing: order.pricing,
+          shippingAddress: order.shippingAddress,
+          items: order.items,
+        })),
+      };
+    },
+  }),
+});
 
 export async function POST(req: Request) {
   if (!process.env.GOOGLE_GENERATIVE_AI_API_KEY) {
@@ -310,20 +394,29 @@ export async function POST(req: Request) {
       );
     }
 
+    const currentUser = await getAuthenticatedUser();
+
+    const tools = currentUser
+      ? {
+          ...createCatalogTools(),
+          ...createAuthenticatedUserTools(currentUser),
+        }
+      : createCatalogTools();
+
     // Never accept client-supplied system messages.
     const safeMessages = rawMessages
       .filter((m) => m.role === 'user' || m.role === 'assistant')
       .slice(-20);
 
     const modelMessages = await convertToModelMessages(safeMessages, {
-      tools: databaseTools,
+      tools,
     });
 
     const result = streamText({
       model: google('gemini-3.5-flash-lite'),
-      instructions: SYSTEM_INSTRUCTIONS,
+      instructions: buildSystemInstructions(currentUser),
       messages: modelMessages,
-      tools: databaseTools,
+      tools,
       stopWhen: stepCountIs(5),
       providerOptions: {
         google: {

@@ -42,6 +42,7 @@ export const ProductCard: FC<IProductCard> = ({
         price: data.price,
         image: data.image,
         categories: data.categories,
+        specifications: data.specifications,
       },
     };
 
@@ -65,6 +66,7 @@ export const ProductCard: FC<IProductCard> = ({
         price: data.price,
         image: data.image,
         categories: data.categories,
+        specifications: data.specifications,
       },
     };
 

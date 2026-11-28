@@ -1,119 +1,155 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextResponse } from 'next/server';
-
-import { Types } from 'mongoose';
 
 import connect from '@/database/db';
 import User from '@/database/models/user';
-
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const ObjectId = require('mongoose').Types.ObjectId;
+import {
+  getAuthenticatedUser,
+  isDuplicateKeyError,
+  isUsernameTaken,
+  isValidUsername,
+  normalizeUsername,
+  sanitizeUser,
+  USERNAME_ERROR_MESSAGE,
+} from '@/lib/auth';
 
 export const GET = async () => {
-  try {
-    await connect();
+  const currentUser = await getAuthenticatedUser();
 
-    const users = await User.find();
-
-    return NextResponse.json(users, { status: 200 });
-  } catch (error: any) {
-    return new NextResponse('Internal server error' + error.message, {
-      status: 500,
-    });
+  if (!currentUser) {
+    return NextResponse.json(
+      { error: 'Authentication required.' },
+      { status: 401 },
+    );
   }
+
+  return NextResponse.json({ user: currentUser }, { status: 200 });
 };
 
-export const POST = async (request: Request) => {
-  try {
-    const body = await request.json();
-    await connect();
-
-    const newUser = new User(body);
-    await newUser.save();
-
-    return NextResponse.json(
-      { message: 'User created successfully', user: newUser },
-      { status: 200 },
-    );
-  } catch (error: any) {
-    return new NextResponse('Internal server error' + error.message, {
-      status: 500,
-    });
-  }
+export const POST = async () => {
+  return NextResponse.json(
+    { error: 'Use /api/auth/register to create an account.' },
+    { status: 405 },
+  );
 };
 
 export const PATCH = async (request: Request) => {
+  const currentUser = await getAuthenticatedUser();
+
+  if (!currentUser) {
+    return NextResponse.json(
+      { error: 'Authentication required.' },
+      { status: 401 },
+    );
+  }
+
   try {
     const body = await request.json();
-    const { userId, newUsername } = body;
+    const { newUsername, name, phone, shippingAddress } = body ?? {};
 
     await connect();
 
-    if (!userId || !newUsername) {
-      return new NextResponse('ID or newUsername for found!', { status: 400 });
+    const updates: Record<string, unknown> = {};
+
+    if (typeof newUsername === 'string' && newUsername.trim()) {
+      const normalizedUsername = normalizeUsername(newUsername);
+
+      if (!isValidUsername(normalizedUsername)) {
+        return NextResponse.json(
+          { error: USERNAME_ERROR_MESSAGE },
+          { status: 400 },
+        );
+      }
+
+      if (await isUsernameTaken(normalizedUsername, currentUser.id)) {
+        return NextResponse.json(
+          { error: 'This username is already taken. Please choose another.' },
+          { status: 409 },
+        );
+      }
+
+      updates.username = normalizedUsername;
+    }
+    if (typeof name === 'string') {
+      updates.name = name.trim();
+    }
+    if (typeof phone === 'string') {
+      updates.phone = phone.trim();
+    }
+    if (shippingAddress && typeof shippingAddress === 'object') {
+      updates.shippingAddress = {
+        ...currentUser.shippingAddress,
+        ...shippingAddress,
+      };
     }
 
-    if (!Types.ObjectId.isValid(userId)) {
-      return new NextResponse('Invalid User ID!', { status: 400 });
-    }
+    const updatedUser = await User.findByIdAndUpdate(currentUser.id, updates, {
+      new: true,
+    })
+      .select('-password -googleId -firebaseUid')
+      .lean();
 
-    const updateUser = await User.findOneAndUpdate(
-      { _id: new ObjectId(userId) },
-      { username: newUsername },
-      { new: true },
-    );
-
-    if (!updateUser) {
-      return new NextResponse('User not found!', { status: 404 });
+    if (!updatedUser) {
+      return NextResponse.json({ error: 'User not found!' }, { status: 404 });
     }
 
     return NextResponse.json(
       {
         message: 'User updated successfully',
-        user: updateUser,
+        user: sanitizeUser(updatedUser as never),
       },
       { status: 200 },
     );
-  } catch (error: any) {
-    return new NextResponse('Internal server error' + error.message, {
-      status: 500,
-    });
+  } catch (error) {
+    if (isDuplicateKeyError(error, 'username')) {
+      return NextResponse.json(
+        { error: 'This username is already taken. Please choose another.' },
+        { status: 409 },
+      );
+    }
+
+    console.error('Update user error:', error);
+
+    return NextResponse.json(
+      { error: 'Failed to update user.' },
+      { status: 500 },
+    );
   }
 };
 
-export const DELETE = async (request: Request) => {
+export const DELETE = async () => {
+  const currentUser = await getAuthenticatedUser();
+
+  if (!currentUser) {
+    return NextResponse.json(
+      { error: 'Authentication required.' },
+      { status: 401 },
+    );
+  }
+
   try {
-    const { searchParams } = new URL(request.url);
-    const userId = searchParams.get('userId');
-
-    if (!userId) {
-      return new NextResponse('ID not found!', { status: 400 });
-    }
-
-    if (!Types.ObjectId.isValid(userId)) {
-      return new NextResponse('Invalid User ID!', { status: 400 });
-    }
-
     await connect();
 
-    const deletedUser = await User.findByIdAndDelete(
-      new Types.ObjectId(userId),
-    );
+    const deletedUser = await User.findByIdAndDelete(currentUser.id)
+      .select('-password -googleId -firebaseUid')
+      .lean();
 
     if (!deletedUser) {
-      return new NextResponse('User not found!', { status: 404 });
+      return NextResponse.json({ error: 'User not found!' }, { status: 404 });
     }
 
     return NextResponse.json(
       {
         message: 'User deleted successfully',
-        user: deletedUser,
+        user: sanitizeUser(deletedUser as never),
       },
       { status: 200 },
     );
-  } catch (error: any) {
-    return new NextResponse('Internal server error' + error.message, {
-      status: 500,
-    });
+  } catch (error) {
+    console.error('Delete user error:', error);
+
+    return NextResponse.json(
+      { error: 'Failed to delete user.' },
+      { status: 500 },
+    );
   }
 };

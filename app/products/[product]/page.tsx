@@ -105,6 +105,7 @@ const ProductDetails = () => {
         price: product.price,
         image: product.image,
         categories: product.categories,
+        specifications: product.specifications,
       },
     };
 
@@ -128,6 +129,7 @@ const ProductDetails = () => {
         price: product.price,
         image: product.image,
         categories: product.categories,
+        specifications: product.specifications,
       },
     };
 
