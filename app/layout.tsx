@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 
 import { ReactNode } from 'react';
 
+import { ChatWidget } from '@/components/chat-widget/chat-widget';
 import { NetworkDetectorProvider } from '@/components/network-detector/network-detector';
 import { NotificationProvider } from '@/components/notification-hook/notification-hook';
 import { QueryProvider } from '@/utils';
@@ -30,6 +31,7 @@ export default function RootLayout({
               <Header />
               {children}
               <Footer />
+              <ChatWidget />
             </QueryProvider>
           </NetworkDetectorProvider>
         </NotificationProvider>

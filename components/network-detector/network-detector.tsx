@@ -33,12 +33,14 @@ interface INetworkDetectorProviderProps {
 export const NetworkDetectorProvider: FC<INetworkDetectorProviderProps> = ({
   children,
 }) => {
-  const [isOnline, setIsOnline] = useState<boolean>(navigator.onLine);
+  const [isOnline, setIsOnline] = useState<boolean>(true);
 
   useEffect(() => {
     const updateOnlineStatus = () => {
       setIsOnline(navigator.onLine);
     };
+
+    updateOnlineStatus();
 
     window.addEventListener('online', updateOnlineStatus);
     window.addEventListener('offline', updateOnlineStatus);
