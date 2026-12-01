@@ -1,8 +1,8 @@
 {
   "title": [
     {
-      "pattern": "^NE-[0-9]+:\\s.+",
-      "message": "Title must start with 'NE-' followed by a number, then a colon and a space, and then the title text"
+      "pattern": "^ME-[0-9]+:\\s.+",
+      "message": "Title must start with 'ME-' followed by a number, then a colon and a space, and then the title text"
     }
   ],
   "body": [

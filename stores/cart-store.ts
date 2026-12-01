@@ -52,7 +52,7 @@ export const useCartStore = create(
         })),
     }),
     {
-      name: 'cart-storage', // NE-007: Name of the item in the storage (must be unique)
+      name: 'cart-storage', // ME-007: Name of the item in the storage (must be unique)
     },
   ),
 );

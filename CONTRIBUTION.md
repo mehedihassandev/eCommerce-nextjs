@@ -11,22 +11,22 @@ Thank you for contributing to nextjs-eCommerce
 1. **Branch Creation:**
 
    - Create a new branch from `develop` for your changes as per needed
-   - Branch name format: If working on an existing Issues (e.g., NE-101), you can create branches like NE-101-new, NE-101-new-1, or NE-101-new-2.
+   - Branch name format: If working on an existing Issues (e.g., ME-101), you can create branches like ME-101-new, ME-101-new-1, or ME-101-new-2.
 
 2. **Commit Message Format:**
 
-   - Branch name: NE-101 or any derived branch.
-   - Commit message format: "NE-101: Your commit message." Commit messages should be descriptive and meaningful.
+   - Branch name: ME-101 or any derived branch.
+   - Commit message format: "ME-101: Your commit message." Commit messages should be descriptive and meaningful.
 
    Commit message syntax and linting
 
    ```
-   git commit -m 'NE-[number of ticket]: Capital letter first in commit message'
+   git commit -m 'ME-[number of ticket]: Capital letter first in commit message'
    ```
 
 3. **Pull Requests (PRs):**
 
-   - When creating a PR, use the Issue name as the PR header (e.g., NE-101: Create home page).
+   - When creating a PR, use the Issue name as the PR header (e.g., ME-101: Create home page).
    - Include relevant details, testing instructions, screenshots or videos of your work.
    - Do not merge PRs with the develop branch yourself.
 
