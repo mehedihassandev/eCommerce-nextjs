@@ -4,11 +4,13 @@ export const formFields: IFormField[] = [
   {
     name: 'country',
     inputType: 'Select',
-    placeholder: 'Select Country',
+    placeholder: 'Select Country *',
     options: [
+      { label: 'Bangladesh', value: 'bd' },
       { label: 'United States', value: 'us' },
       { label: 'Canada', value: 'ca' },
-      { label: 'Mexico', value: 'mx' },
+      { label: 'United Kingdom', value: 'uk' },
+      { label: 'Other', value: 'other' },
     ],
   },
   {
@@ -24,32 +26,27 @@ export const formFields: IFormField[] = [
   {
     name: 'address',
     inputType: 'TextField',
-    placeholder: 'Enter Your Address',
+    placeholder: 'Enter Your Address *',
   },
   {
     name: 'state',
-    inputType: 'Select',
-    placeholder: 'Select State',
-    options: [
-      { label: 'California', value: 'ca' },
-      { label: 'New York', value: 'ny' },
-      { label: 'Texas', value: 'tx' },
-    ],
+    inputType: 'TextField',
+    placeholder: 'City / State *',
   },
   {
     name: 'zip',
     inputType: 'TextField',
-    placeholder: 'Enter Your Zip',
+    placeholder: 'Enter Your Zip *',
   },
   {
     name: 'email',
     inputType: 'TextField',
-    placeholder: 'Enter Your Email',
+    placeholder: 'Enter Your Email *',
   },
   {
     name: 'phone',
     inputType: 'TextField',
-    placeholder: 'Enter Your Phone Number',
+    placeholder: 'Enter Your Phone Number *',
   },
 ];
 

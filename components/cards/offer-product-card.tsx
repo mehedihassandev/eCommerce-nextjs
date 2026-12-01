@@ -38,6 +38,7 @@ export const ProductOfferCard: FC<IProductOfferCardProps> = ({
         price: data.price,
         image: data.image,
         categories: data.categories,
+        specifications: data.specifications,
       },
     };
 

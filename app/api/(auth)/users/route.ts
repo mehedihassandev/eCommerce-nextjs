@@ -1,119 +1,194 @@
-/* eslint-disable @typescript-eslint/no-explicit-any */
 import { NextResponse } from 'next/server';
 
-import { Types } from 'mongoose';
+import { z } from 'zod';
 
 import connect from '@/database/db';
 import User from '@/database/models/user';
+import {
+  handleApiError,
+  parseJsonBody,
+  PRIVATE_NO_STORE_HEADERS,
+} from '@/lib/api-response';
+import {
+  getAuthenticatedUser,
+  isDuplicateKeyError,
+  isUsernameTaken,
+  isValidUsername,
+  normalizeUsername,
+  sanitizeUser,
+  USERNAME_ERROR_MESSAGE,
+} from '@/lib/auth';
 
-// eslint-disable-next-line @typescript-eslint/no-require-imports
-const ObjectId = require('mongoose').Types.ObjectId;
+const userUpdateSchema = z.object({
+  newUsername: z.string().trim().optional(),
+  name: z.string().trim().min(1).max(100).optional(),
+  phone: z.string().trim().max(30).optional(),
+  shippingAddress: z
+    .object({
+      firstName: z.string().trim().max(60).optional(),
+      lastName: z.string().trim().max(60).optional(),
+      address: z.string().trim().max(200).optional(),
+      state: z.string().trim().max(80).optional(),
+      zip: z.string().trim().max(30).optional(),
+      country: z.string().trim().max(80).optional(),
+    })
+    .optional(),
+});
 
 export const GET = async () => {
-  try {
-    await connect();
+  const currentUser = await getAuthenticatedUser();
 
-    const users = await User.find();
-
-    return NextResponse.json(users, { status: 200 });
-  } catch (error: any) {
-    return new NextResponse('Internal server error' + error.message, {
-      status: 500,
-    });
+  if (!currentUser) {
+    return NextResponse.json(
+      { error: 'Authentication required.' },
+      { status: 401, headers: PRIVATE_NO_STORE_HEADERS },
+    );
   }
+
+  return NextResponse.json(
+    { user: currentUser },
+    { status: 200, headers: PRIVATE_NO_STORE_HEADERS },
+  );
 };
 
-export const POST = async (request: Request) => {
-  try {
-    const body = await request.json();
-    await connect();
-
-    const newUser = new User(body);
-    await newUser.save();
-
-    return NextResponse.json(
-      { message: 'User created successfully', user: newUser },
-      { status: 200 },
-    );
-  } catch (error: any) {
-    return new NextResponse('Internal server error' + error.message, {
-      status: 500,
-    });
-  }
+export const POST = async () => {
+  return NextResponse.json(
+    { error: 'Use /api/auth/register to create an account.' },
+    { status: 405, headers: PRIVATE_NO_STORE_HEADERS },
+  );
 };
 
 export const PATCH = async (request: Request) => {
+  const currentUser = await getAuthenticatedUser();
+
+  if (!currentUser) {
+    return NextResponse.json(
+      { error: 'Authentication required.' },
+      { status: 401, headers: PRIVATE_NO_STORE_HEADERS },
+    );
+  }
+
+  const parsedBody = await parseJsonBody(request);
+
+  if (!parsedBody.ok) {
+    return parsedBody.response;
+  }
+
   try {
-    const body = await request.json();
-    const { userId, newUsername } = body;
+    const parsed = userUpdateSchema.safeParse(parsedBody.data);
+
+    if (!parsed.success) {
+      return NextResponse.json(
+        { error: parsed.error.issues[0]?.message ?? 'Invalid update payload.' },
+        { status: 400, headers: PRIVATE_NO_STORE_HEADERS },
+      );
+    }
+
+    const { newUsername, name, phone, shippingAddress } = parsed.data;
 
     await connect();
 
-    if (!userId || !newUsername) {
-      return new NextResponse('ID or newUsername for found!', { status: 400 });
+    const updates: Record<string, unknown> = {};
+
+    if (newUsername) {
+      const normalizedUsername = normalizeUsername(newUsername);
+
+      if (!isValidUsername(normalizedUsername)) {
+        return NextResponse.json(
+          { error: USERNAME_ERROR_MESSAGE },
+          { status: 400, headers: PRIVATE_NO_STORE_HEADERS },
+        );
+      }
+
+      if (await isUsernameTaken(normalizedUsername, currentUser.id)) {
+        return NextResponse.json(
+          { error: 'This username is already taken. Please choose another.' },
+          { status: 409, headers: PRIVATE_NO_STORE_HEADERS },
+        );
+      }
+
+      updates.username = normalizedUsername;
     }
 
-    if (!Types.ObjectId.isValid(userId)) {
-      return new NextResponse('Invalid User ID!', { status: 400 });
+    if (name !== undefined) {
+      updates.name = name;
     }
 
-    const updateUser = await User.findOneAndUpdate(
-      { _id: new ObjectId(userId) },
-      { username: newUsername },
-      { new: true },
-    );
+    if (phone !== undefined) {
+      updates.phone = phone;
+    }
 
-    if (!updateUser) {
-      return new NextResponse('User not found!', { status: 404 });
+    if (shippingAddress !== undefined) {
+      updates.shippingAddress = {
+        ...currentUser.shippingAddress,
+        ...shippingAddress,
+      };
+    }
+
+    const updatedUser = await User.findByIdAndUpdate(currentUser.id, updates, {
+      new: true,
+    })
+      .select('-password -googleId -firebaseUid')
+      .lean();
+
+    if (!updatedUser) {
+      return NextResponse.json(
+        { error: 'User not found!' },
+        { status: 404, headers: PRIVATE_NO_STORE_HEADERS },
+      );
     }
 
     return NextResponse.json(
       {
         message: 'User updated successfully',
-        user: updateUser,
+        user: sanitizeUser(updatedUser as never),
       },
-      { status: 200 },
+      { status: 200, headers: PRIVATE_NO_STORE_HEADERS },
     );
-  } catch (error: any) {
-    return new NextResponse('Internal server error' + error.message, {
-      status: 500,
-    });
+  } catch (error) {
+    if (isDuplicateKeyError(error, 'username')) {
+      return NextResponse.json(
+        { error: 'This username is already taken. Please choose another.' },
+        { status: 409, headers: PRIVATE_NO_STORE_HEADERS },
+      );
+    }
+
+    return handleApiError(error, 'Failed to update user.', 'Update user');
   }
 };
 
-export const DELETE = async (request: Request) => {
+export const DELETE = async () => {
+  const currentUser = await getAuthenticatedUser();
+
+  if (!currentUser) {
+    return NextResponse.json(
+      { error: 'Authentication required.' },
+      { status: 401, headers: PRIVATE_NO_STORE_HEADERS },
+    );
+  }
+
   try {
-    const { searchParams } = new URL(request.url);
-    const userId = searchParams.get('userId');
-
-    if (!userId) {
-      return new NextResponse('ID not found!', { status: 400 });
-    }
-
-    if (!Types.ObjectId.isValid(userId)) {
-      return new NextResponse('Invalid User ID!', { status: 400 });
-    }
-
     await connect();
 
-    const deletedUser = await User.findByIdAndDelete(
-      new Types.ObjectId(userId),
-    );
+    const deletedUser = await User.findByIdAndDelete(currentUser.id)
+      .select('-password -googleId -firebaseUid')
+      .lean();
 
     if (!deletedUser) {
-      return new NextResponse('User not found!', { status: 404 });
+      return NextResponse.json(
+        { error: 'User not found!' },
+        { status: 404, headers: PRIVATE_NO_STORE_HEADERS },
+      );
     }
 
     return NextResponse.json(
       {
         message: 'User deleted successfully',
-        user: deletedUser,
+        user: sanitizeUser(deletedUser as never),
       },
-      { status: 200 },
+      { status: 200, headers: PRIVATE_NO_STORE_HEADERS },
     );
-  } catch (error: any) {
-    return new NextResponse('Internal server error' + error.message, {
-      status: 500,
-    });
+  } catch (error) {
+    return handleApiError(error, 'Failed to delete user.', 'Delete user');
   }
 };

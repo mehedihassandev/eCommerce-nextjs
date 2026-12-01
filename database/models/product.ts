@@ -1,3 +1,5 @@
+import './category';
+
 import { model, models, Schema } from 'mongoose';
 
 const ImageSchema = new Schema({

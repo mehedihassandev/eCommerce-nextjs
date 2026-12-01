@@ -10,11 +10,26 @@ import {
   useState,
 } from 'react';
 import { motion } from 'framer-motion';
-import { MenuIcon, XIcon } from 'lucide-react';
+import {
+  LogOut,
+  MenuIcon,
+  Package,
+  ShoppingBag,
+  User as UserIcon,
+  XIcon,
+} from 'lucide-react';
 
 import { Badge } from '@/components/badge';
-import RhfTextField from '@/components/rhf-textfield/rhf-textfield';
+import { Avatar, AvatarFallback, AvatarImage } from '@/components/ui/avatar';
 import { Button } from '@/components/ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from '@/components/ui/dropdown-menu';
 import { Input } from '@/components/ui/input';
 import {
   NavigationMenu,
@@ -25,6 +40,7 @@ import {
   NavigationMenuTrigger,
   navigationMenuTriggerStyle,
 } from '@/components/ui/navigation-menu';
+import { useAuth } from '@/hooks/useAuth/useAuth';
 import { cn } from '@/lib/utils';
 import { useCartStore } from '@/stores/cart-store';
 import { useWhitelistStore } from '@/stores/whitelist-store';
@@ -43,6 +59,7 @@ export const Header = () => {
 
   const { cartItems } = useCartStore();
   const { whitelistItems } = useWhitelistStore();
+  const { user, logout } = useAuth();
 
   useEffect(() => {
     const handleScroll = () => {
@@ -60,6 +77,17 @@ export const Header = () => {
     setIsSearchVisible(!isSearchVisible);
   };
 
+  const handleSignOut = async () => {
+    await logout();
+    setIsMenuOpen(false);
+    navigate.push(ROUTER.HOME);
+    navigate.refresh();
+  };
+
+  const userInitial = (user?.name || user?.username || user?.email || 'U')
+    .charAt(0)
+    .toUpperCase();
+
   return (
     <header
       className={cn(
@@ -67,11 +95,11 @@ export const Header = () => {
         isScrolled || !isHome ? 'bg-white' : 'bg-black/65  backdrop-blur-md',
       )}
     >
-      <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center">
-        <div className="flex items-center justify-between">
+      <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center gap-4">
+        <div className="flex items-center justify-between shrink-0">
           <span
             className={cn(
-              'text-3xl font-bold cursor-pointer font-noto text-primary',
+              'text-3xl font-bold cursor-pointer font-noto text-primary whitespace-nowrap',
             )}
             onClick={() => navigate.push(ROUTER.HOME)}
           >
@@ -130,7 +158,7 @@ export const Header = () => {
             </NavigationMenuList>
           </NavigationMenu>
         </nav>
-        <div className="flex space-x-6">
+        <div className="flex items-center space-x-3 lg:space-x-5 shrink-0">
           {navItems.map(
             (item, index) =>
               item.ariaLabel && (
@@ -163,6 +191,80 @@ export const Header = () => {
                   </Badge>
                 </Link>
               ),
+          )}
+
+          {user ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  className={cn(
+                    'hidden md:inline-flex items-center gap-2 px-2 hover:bg-primary/10',
+                    isScrolled || !isHome ? 'text-gray-700' : 'text-white',
+                  )}
+                >
+                  <Avatar className="h-7 w-7">
+                    <AvatarImage
+                      src={user.avatar || undefined}
+                      alt={user.name || user.email}
+                    />
+                    <AvatarFallback className="bg-primary text-white text-xs">
+                      {userInitial}
+                    </AvatarFallback>
+                  </Avatar>
+                  <span className="hidden lg:inline text-sm font-noto max-w-[120px] truncate">
+                    {user.name || user.username}
+                  </span>
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56 z-[10001]">
+                <DropdownMenuLabel className="font-noto">
+                  <p className="text-sm font-semibold truncate">
+                    {user.name || user.username}
+                  </p>
+                  <p className="text-xs text-primary font-medium truncate">
+                    @{user.username}
+                  </p>
+                  <p className="text-xs text-muted-foreground font-normal truncate">
+                    {user.email}
+                  </p>
+                </DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={() => navigate.push(`/${ROUTER.ORDERS}`)}
+                  className="cursor-pointer font-noto"
+                >
+                  <Package className="mr-2 h-4 w-4" />
+                  My Orders
+                </DropdownMenuItem>
+                <DropdownMenuItem
+                  onClick={() => navigate.push(`/${ROUTER.CHECKOUT}`)}
+                  className="cursor-pointer font-noto"
+                >
+                  <ShoppingBag className="mr-2 h-4 w-4" />
+                  Shopping Cart
+                </DropdownMenuItem>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem
+                  onClick={handleSignOut}
+                  className="cursor-pointer text-red-600 focus:text-red-600 font-noto"
+                >
+                  <LogOut className="mr-2 h-4 w-4" />
+                  Sign Out
+                </DropdownMenuItem>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              onClick={() => navigate.push(`/${ROUTER.LOGIN}`)}
+              className="hidden md:inline-flex font-poppins text-white"
+            >
+              <UserIcon className="h-4 w-4 mr-1.5" />
+              Sign In
+            </Button>
           )}
 
           <Button
@@ -204,11 +306,14 @@ export const Header = () => {
       {/** Mobile Menu **/}
       {isMenuOpen && (
         <div className="fixed inset-0 z-[9998] bg-black bg-opacity-50 md:hidden">
-          <div className="fixed right-0 top-0 h-full w-full bg-white shadow-lg">
+          <div className="fixed right-0 top-0 h-full w-full bg-white shadow-lg overflow-y-auto">
             <div className="flex items-center p-6 justify-between">
               <h4
                 className={cn('text-3xl font-bold cursor-pointer font-noto')}
-                onClick={() => navigate.push(ROUTER.HOME)}
+                onClick={() => {
+                  setIsMenuOpen(false);
+                  navigate.push(ROUTER.HOME);
+                }}
               >
                 e-com
               </h4>
@@ -231,10 +336,7 @@ export const Header = () => {
                       <>
                         <NavigationMenuTrigger
                           className={cn(
-                            'bg-transparent hover:bg-transparent font-medium font-noto text-sm',
-                            isScrolled || !isHome
-                              ? 'text-gray-700'
-                              : 'text-white',
+                            'bg-transparent hover:bg-transparent font-medium font-noto text-sm text-gray-700',
                           )}
                         >
                           {item.title}
@@ -256,12 +358,10 @@ export const Header = () => {
                       item.href && (
                         <Link href={item.href} legacyBehavior passHref>
                           <NavigationMenuLink
+                            onClick={() => setIsMenuOpen(false)}
                             className={cn(
                               navigationMenuTriggerStyle(),
-                              'bg-transparent hover:bg-transparent font-medium font-noto text-sm',
-                              isScrolled || !isHome
-                                ? 'text-gray-700'
-                                : 'text-black',
+                              'bg-transparent hover:bg-transparent font-medium font-noto text-sm text-gray-700',
                             )}
                           >
                             {item.title}
@@ -273,6 +373,66 @@ export const Header = () => {
                 ))}
               </NavigationMenuList>
             </NavigationMenu>
+            <div className="px-6 py-4 border-t space-y-3">
+              <div className="flex gap-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="flex-1 font-noto"
+                  onClick={() => {
+                    setIsMenuOpen(false);
+                    navigate.push(`/${ROUTER.WHITELIST}`);
+                  }}
+                >
+                  Wishlist ({whitelistItems.length})
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="flex-1 font-noto"
+                  onClick={() => {
+                    setIsMenuOpen(false);
+                    navigate.push(`/${ROUTER.CHECKOUT}`);
+                  }}
+                >
+                  Cart ({cartItems.length})
+                </Button>
+              </div>
+              {user ? (
+                <div className="space-y-2">
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="w-full font-noto"
+                    onClick={() => {
+                      setIsMenuOpen(false);
+                      navigate.push(`/${ROUTER.ORDERS}`);
+                    }}
+                  >
+                    My Orders
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="destructive"
+                    className="w-full font-noto"
+                    onClick={handleSignOut}
+                  >
+                    Sign Out ({user.name || user.username})
+                  </Button>
+                </div>
+              ) : (
+                <Button
+                  type="button"
+                  className="w-full font-poppins text-white"
+                  onClick={() => {
+                    setIsMenuOpen(false);
+                    navigate.push(`/${ROUTER.LOGIN}`);
+                  }}
+                >
+                  Sign In
+                </Button>
+              )}
+            </div>
           </div>
         </div>
       )}

@@ -73,6 +73,7 @@ export default function Whitelist() {
         price: product.price,
         image: product.image,
         categories: product.categories,
+        specifications: product.specifications,
       },
     };
 

@@ -2,6 +2,8 @@ import type { Metadata } from 'next';
 
 import { ReactNode } from 'react';
 
+import { ChatWidget } from '@/components/chat-widget/chat-widget';
+import { StorefrontChrome } from '@/components/layout/storefront-chrome';
 import { NetworkDetectorProvider } from '@/components/network-detector/network-detector';
 import { NotificationProvider } from '@/components/notification-hook/notification-hook';
 import { QueryProvider } from '@/utils';
@@ -27,9 +29,13 @@ export default function RootLayout({
         <NotificationProvider>
           <NetworkDetectorProvider>
             <QueryProvider>
-              <Header />
-              {children}
-              <Footer />
+              <StorefrontChrome
+                header={<Header />}
+                footer={<Footer />}
+                chat={<ChatWidget />}
+              >
+                {children}
+              </StorefrontChrome>
             </QueryProvider>
           </NetworkDetectorProvider>
         </NotificationProvider>

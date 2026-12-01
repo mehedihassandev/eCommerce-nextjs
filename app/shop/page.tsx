@@ -127,7 +127,7 @@ const Shop = () => {
   };
 
   return (
-    <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:pt-12 lg:pt-28 flex flex-col justify-between">
+    <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-8 pt-24 md:pt-28 lg:pt-28 flex flex-col justify-between">
       <CustomBreadcrumb />
       <div className="flex justify-between my-6">
         <div className="flex items-center space-x-4 w-full">

@@ -68,3 +68,11 @@
     @apply bg-background text-foreground;
   }
 }
+
+.auth-input:user-invalid {
+  border-color: #dc2626;
+}
+
+.auth-input:user-valid {
+  border-color: #16a34a;
+}

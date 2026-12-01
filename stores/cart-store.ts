@@ -7,8 +7,8 @@ interface ICartStoreState {
   resetCart: () => void;
   cartItems: ICartItem[];
   addToCart: (product: ICartItem) => void;
-  removeFromCart: (productId: number) => void;
-  updateQuantity: (productId: number, quantity: number) => void;
+  removeFromCart: (productId: string | number) => void;
+  updateQuantity: (productId: string | number, quantity: number) => void;
 }
 
 export const useCartStore = create(
@@ -24,7 +24,7 @@ export const useCartStore = create(
             return {
               cartItems: state.cartItems.map((item) =>
                 item.id === product.item?._id
-                  ? { ...item, quantity: item.quantity + 1 }
+                  ? { ...item, quantity: item.quantity + product.quantity }
                   : item,
               ),
             };
@@ -34,13 +34,13 @@ export const useCartStore = create(
             };
           }
         }),
-      removeFromCart: (productId: number) =>
+      removeFromCart: (productId: string | number) =>
         set((state) => ({
           cartItems: state.cartItems.filter(
             (product) => product.id !== productId,
           ),
         })),
-      updateQuantity: (productId: number, quantity: number) =>
+      updateQuantity: (productId: string | number, quantity: number) =>
         set((state) => ({
           cartItems: state.cartItems.map((item) =>
             item.id === productId ? { ...item, quantity } : item,
@@ -52,11 +52,7 @@ export const useCartStore = create(
         })),
     }),
     {
-      name: 'cart-storage', // NE-007: Name of the item in the storage (must be unique)
+      name: 'cart-storage', // ME-007: Name of the item in the storage (must be unique)
     },
   ),
 );
-
-useCartStore.subscribe((state) => {
-  console.log('Cart-items', state.cartItems);
-});

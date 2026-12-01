@@ -13,12 +13,17 @@ const connect = async () => {
 
   if (connectionState === 2) {
     console.log('Database is connecting...');
+    await mongoose.connection.asPromise();
 
     return;
   }
 
+  if (!MONGODB_URL) {
+    throw new Error('MONGODB_URL is not configured');
+  }
+
   try {
-    mongoose.connect(MONGODB_URL!, {
+    await mongoose.connect(MONGODB_URL, {
       dbName: 'nextjs-ecom',
       bufferCommands: true,
     });

@@ -6,7 +6,7 @@ export interface IAmount {
 }
 
 export interface ICartItem {
-  id: number;
+  id: string | number;
   action: string;
   quantity: number;
   item: IProduct;

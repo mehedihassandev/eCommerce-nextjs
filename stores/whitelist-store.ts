@@ -7,7 +7,7 @@ interface IWhitelistStoreState {
   resetWhitelist: () => void;
   whitelistItems: ICartItem[];
   addToWhitelist: (product: ICartItem) => void;
-  removeFromWhitelist: (productId: number) => void;
+  removeFromWhitelist: (productId: string | number) => void;
   toggleWhitelistItem: (product: ICartItem) => void;
 }
 
@@ -36,7 +36,7 @@ export const useWhitelistStore = create(
         set((state) => ({
           whitelistItems: [...state.whitelistItems, product],
         })),
-      removeFromWhitelist: (productId: number) =>
+      removeFromWhitelist: (productId: string | number) =>
         set((state) => ({
           whitelistItems: state.whitelistItems.filter(
             (product) => product.id !== productId,
@@ -48,11 +48,7 @@ export const useWhitelistStore = create(
         })),
     }),
     {
-      name: 'whitelist-storage', // Name of the item in the storage (must be unique)
+      name: 'whitelist-storage',
     },
   ),
 );
-
-useWhitelistStore.subscribe((state) => {
-  console.log('Whitelist-items', state.whitelistItems);
-});
