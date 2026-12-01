@@ -11,7 +11,13 @@ import CustomBreadcrumb from '@/components/custom-breadcrumb';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuth } from '@/hooks/useAuth/useAuth';
-import { formatOrderStatus, formatRefundStatus } from '@/lib/order-utils';
+import {
+  formatOrderStatus,
+  formatRefundStatus,
+  getOrderStatusBadgeClass,
+  getRefundStatusBadgeClass,
+} from '@/lib/order-utils';
+import { cn } from '@/lib/utils';
 
 interface OrderSummaryRecord {
   _id: string;
@@ -70,7 +76,7 @@ export default function OrdersPage() {
 
   if (isAuthLoading) {
     return (
-      <ContentWrapper className="pt-24 md:pt-28">
+      <ContentWrapper className="pt-24 md:pt-28 lg:pt-28 min-h-[60vh]">
         <p className="py-12 text-center font-noto text-muted-foreground">
           Loading...
         </p>
@@ -80,7 +86,7 @@ export default function OrdersPage() {
 
   if (!user) {
     return (
-      <ContentWrapper className="pt-24 md:pt-28">
+      <ContentWrapper className="pt-24 md:pt-28 lg:pt-28 min-h-[60vh]">
         <div className="mb-8">
           <CustomBreadcrumb />
         </div>
@@ -108,7 +114,7 @@ export default function OrdersPage() {
   }
 
   return (
-    <ContentWrapper className="pt-24 md:pt-28">
+    <ContentWrapper className="pt-24 md:pt-28 lg:pt-28 min-h-[60vh]">
       <div className="mb-6">
         <CustomBreadcrumb />
       </div>
@@ -162,13 +168,23 @@ export default function OrdersPage() {
                     <span className="font-bold text-lg font-playfair">
                       {order.orderNumber}
                     </span>
-                    <span className="rounded-full bg-primary/15 text-primary px-2.5 py-0.5 text-xs font-semibold">
+                    <span
+                      className={cn(
+                        'rounded-full px-2.5 py-0.5 text-xs font-semibold',
+                        getOrderStatusBadgeClass(order.status),
+                      )}
+                    >
                       {formatOrderStatus(order.status)}
                     </span>
                     {order.refundStatus &&
                       order.refundStatus !== 'none' &&
                       order.status !== 'refunded' && (
-                        <span className="rounded-full bg-amber-100 text-amber-800 px-2.5 py-0.5 text-xs font-semibold">
+                        <span
+                          className={cn(
+                            'rounded-full px-2.5 py-0.5 text-xs font-semibold',
+                            getRefundStatusBadgeClass(order.refundStatus),
+                          )}
+                        >
                           {formatRefundStatus(order.refundStatus)}
                         </span>
                       )}

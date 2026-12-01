@@ -15,7 +15,11 @@ import {
   BreadcrumbSeparator,
 } from './ui/breadcrumb';
 
-export const CustomBreadcrumb = () => {
+export interface CustomBreadcrumbProps {
+  lastLabel?: string;
+}
+
+export const CustomBreadcrumb = ({ lastLabel }: CustomBreadcrumbProps = {}) => {
   const pathnames = usePathname()
     .split('/')
     .filter((x) => x);
@@ -36,7 +40,9 @@ export const CustomBreadcrumb = () => {
         {pathnames.map((value, index) => {
           const href = `/${pathnames.slice(0, index + 1).join('/')}`;
           const isLast = index === pathnames.length - 1;
-          const transformedValue = transformPathname(value);
+
+          const transformedValue =
+            isLast && lastLabel ? lastLabel : transformPathname(value);
 
           return (
             <Fragment key={href}>

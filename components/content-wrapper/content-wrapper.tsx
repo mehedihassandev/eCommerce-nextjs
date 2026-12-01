@@ -1,5 +1,7 @@
 import { CSSProperties, ReactNode } from 'react';
 
+import { cn } from '@/lib/utils';
+
 export interface IContentWrapperProps {
   children: ReactNode;
   style?: CSSProperties;
@@ -13,7 +15,10 @@ export const ContentWrapper = ({
 }: IContentWrapperProps) => {
   return (
     <div
-      className={`max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12 lg:py-16 ${className}`}
+      className={cn(
+        'max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-8 md:py-12 lg:py-16',
+        className,
+      )}
       style={style}
     >
       {children}

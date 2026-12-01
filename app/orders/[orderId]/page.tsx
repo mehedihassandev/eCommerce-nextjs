@@ -14,7 +14,13 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { useAuth } from '@/hooks/useAuth/useAuth';
-import { formatOrderStatus, formatRefundStatus } from '@/lib/order-utils';
+import {
+  formatOrderStatus,
+  formatRefundStatus,
+  getOrderStatusBadgeClass,
+  getRefundStatusBadgeClass,
+} from '@/lib/order-utils';
+import { cn } from '@/lib/utils';
 
 interface OrderDetailRecord {
   _id: string;
@@ -141,7 +147,7 @@ const OrderDetailContent = () => {
 
   if (isAuthLoading) {
     return (
-      <ContentWrapper className="pt-24 md:pt-28">
+      <ContentWrapper className="pt-24 md:pt-28 lg:pt-28 min-h-[60vh]">
         <p className="py-12 text-center font-noto text-muted-foreground">
           Loading...
         </p>
@@ -151,7 +157,7 @@ const OrderDetailContent = () => {
 
   if (!user) {
     return (
-      <ContentWrapper className="pt-24 md:pt-28">
+      <ContentWrapper className="pt-24 md:pt-28 lg:pt-28 min-h-[60vh]">
         <Card className="max-w-lg mx-auto text-center">
           <CardHeader>
             <Lock className="mx-auto h-10 w-10 text-primary mb-2" />
@@ -176,7 +182,7 @@ const OrderDetailContent = () => {
 
   if (isLoading) {
     return (
-      <ContentWrapper className="pt-24 md:pt-28">
+      <ContentWrapper className="pt-24 md:pt-28 lg:pt-28 min-h-[60vh]">
         <p className="py-12 text-center font-noto text-muted-foreground">
           Loading order details...
         </p>
@@ -186,7 +192,7 @@ const OrderDetailContent = () => {
 
   if (error || !order) {
     return (
-      <ContentWrapper className="pt-24 md:pt-28">
+      <ContentWrapper className="pt-24 md:pt-28 lg:pt-28 min-h-[60vh]">
         <Card className="max-w-lg mx-auto text-center p-8 space-y-4">
           <h2 className="text-2xl font-playfair font-bold">Order not found</h2>
           <p className="text-sm text-muted-foreground font-noto">
@@ -203,9 +209,9 @@ const OrderDetailContent = () => {
   }
 
   return (
-    <ContentWrapper className="pt-24 md:pt-28">
+    <ContentWrapper className="pt-24 md:pt-28 lg:pt-28 min-h-[60vh]">
       <div className="mb-6">
-        <CustomBreadcrumb />
+        <CustomBreadcrumb lastLabel={order.orderNumber} />
       </div>
 
       {justPlaced && (
@@ -229,12 +235,29 @@ const OrderDetailContent = () => {
           <h1 className="text-3xl font-playfair font-bold">
             Order {order.orderNumber}
           </h1>
-          <p className="text-sm text-muted-foreground font-noto">
-            Placed on {formatDate(order.placedAt)} • Status:{' '}
-            <span className="font-semibold text-primary">
+          <div className="flex flex-wrap items-center gap-2.5 mt-1.5 text-sm text-muted-foreground font-noto">
+            <span>Placed on {formatDate(order.placedAt)}</span>
+            <span
+              className={cn(
+                'rounded-full px-2.5 py-0.5 text-xs font-semibold',
+                getOrderStatusBadgeClass(order.status),
+              )}
+            >
               {formatOrderStatus(order.status)}
             </span>
-          </p>
+            {order.refundStatus &&
+              order.refundStatus !== 'none' &&
+              order.status !== 'refunded' && (
+                <span
+                  className={cn(
+                    'rounded-full px-2.5 py-0.5 text-xs font-semibold',
+                    getRefundStatusBadgeClass(order.refundStatus),
+                  )}
+                >
+                  {formatRefundStatus(order.refundStatus)}
+                </span>
+              )}
+          </div>
         </div>
         <Button asChild variant="outline">
           <Link href={`/${LINK.ORDERS}`}>All Orders</Link>

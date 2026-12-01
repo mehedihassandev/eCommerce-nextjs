@@ -229,7 +229,7 @@ const BillingDetailsContent = () => {
 
   if (isAuthLoading) {
     return (
-      <ContentWrapper className="pt-24 md:pt-28">
+      <ContentWrapper className="pt-24 md:pt-28 lg:pt-28">
         <div className="py-16 text-center font-noto text-muted-foreground">
           Checking your session...
         </div>
@@ -241,7 +241,7 @@ const BillingDetailsContent = () => {
     const returnUrl = `/${LINK.CHECKOUT}/${LINK.BILLING_DETAILS}`;
 
     return (
-      <ContentWrapper className="pt-24 md:pt-28">
+      <ContentWrapper className="pt-24 md:pt-28 lg:pt-28">
         <div className="mb-8">
           <CustomBreadcrumb />
         </div>
@@ -300,7 +300,7 @@ const BillingDetailsContent = () => {
 
   if (cartItems.length === 0) {
     return (
-      <ContentWrapper className="pt-24 md:pt-28">
+      <ContentWrapper className="pt-24 md:pt-28 lg:pt-28">
         <div className="mb-8">
           <CustomBreadcrumb />
         </div>
@@ -323,7 +323,7 @@ const BillingDetailsContent = () => {
   return (
     <>
       {isSubmitting && <Loader variant="order" />}
-      <ContentWrapper className="pt-24 md:pt-28">
+      <ContentWrapper className="pt-24 md:pt-28 lg:pt-28">
         <div className="mb-12">
           <CustomBreadcrumb />
         </div>

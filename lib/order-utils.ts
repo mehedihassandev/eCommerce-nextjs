@@ -68,6 +68,32 @@ export const formatOrderStatus = (status?: string | null): string => {
   return status.charAt(0).toUpperCase() + status.slice(1).replace(/_/g, ' ');
 };
 
+export const getOrderStatusBadgeClass = (status?: string | null): string => {
+  switch (status) {
+    case 'cancelled':
+      return 'bg-red-100 text-red-700';
+    case 'refunded':
+      return 'bg-emerald-100 text-emerald-800';
+    case 'shipped':
+    case 'delivered':
+    case 'completed':
+      return 'bg-primary/15 text-primary';
+    default:
+      return 'bg-primary/15 text-primary';
+  }
+};
+
+export const getRefundStatusBadgeClass = (status?: string | null): string => {
+  switch (status) {
+    case 'rejected':
+      return 'bg-red-100 text-red-700';
+    case 'refunded':
+      return 'bg-emerald-100 text-emerald-800';
+    default:
+      return 'bg-amber-100 text-amber-800';
+  }
+};
+
 export const roundCurrency = (amount: number): number =>
   Math.round(amount * 100) / 100;
 

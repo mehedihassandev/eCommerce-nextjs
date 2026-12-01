@@ -1,7 +1,15 @@
 'use client';
 
-import { FormEvent, KeyboardEvent, useEffect, useRef, useState } from 'react';
+import {
+  FormEvent,
+  KeyboardEvent,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+} from 'react';
 import { useChat } from '@ai-sdk/react';
+import { useQueryClient } from '@tanstack/react-query';
 import {
   Bot,
   Maximize2,
@@ -13,9 +21,26 @@ import {
   X,
 } from 'lucide-react';
 
+import { useNotification } from '@/components/notification-hook/notification-hook';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
+import { useAuth } from '@/hooks/useAuth/useAuth';
 import { cn } from '@/lib/utils';
+
+interface RefundUpdateItem {
+  orderId: string;
+  orderNumber: string;
+  orderStatus: string;
+  refundStatus: string;
+  refundRequestId: string | null;
+  amount: number;
+  currency: string;
+  rejectionNote: string;
+  refundedAt: string | null;
+  updatedAt: string | null;
+}
+
+const RECENT_REFUND_WINDOW_MS = 24 * 60 * 60 * 1000;
 
 const QUICK_PROMPTS = [
   'What categories do you have?',
@@ -53,10 +78,18 @@ export const ChatWidget = () => {
   const [isOpen, setIsOpen] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [input, setInput] = useState('');
+  const [unreadCount, setUnreadCount] = useState(0);
+  const [hasPendingRefund, setHasPendingRefund] = useState(false);
+
+  const { user } = useAuth();
+  const showNotification = useNotification();
+  const queryClient = useQueryClient();
 
   const launcherRef = useRef<HTMLButtonElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const seenNotificationsRef = useRef<Set<string>>(new Set());
+  const prevStatusRef = useRef<string>('ready');
 
   const {
     messages,
@@ -68,6 +101,202 @@ export const ChatWidget = () => {
     setMessages,
     clearError,
   } = useChat();
+
+  const storageKey = user?.id ? `ecom_refund_seen_${user.id}` : null;
+
+  useEffect(() => {
+    seenNotificationsRef.current = new Set();
+    if (!storageKey || typeof window === 'undefined') return;
+
+    try {
+      const raw = window.localStorage.getItem(storageKey);
+
+      if (raw) {
+        const parsed = JSON.parse(raw) as unknown;
+
+        if (Array.isArray(parsed)) {
+          seenNotificationsRef.current = new Set(
+            parsed.filter((v): v is string => typeof v === 'string'),
+          );
+        }
+      }
+    } catch {
+      // Ignore malformed localStorage state.
+    }
+  }, [storageKey]);
+
+  const checkRefundUpdates = useCallback(async () => {
+    if (!user?.id) return;
+
+    try {
+      const res = await fetch('/api/refunds/updates', {
+        credentials: 'include',
+        cache: 'no-store',
+      });
+
+      if (!res.ok) return;
+
+      const data = (await res.json()) as {
+        authenticated?: boolean;
+        updates?: RefundUpdateItem[];
+      };
+
+      const updates = Array.isArray(data.updates) ? data.updates : [];
+
+      const pendingExists = updates.some(
+        (u) => u.refundStatus === 'pending_approval',
+      );
+      setHasPendingRefund(pendingExists);
+
+      const newMessages: Array<{
+        id: string;
+        role: 'assistant';
+        parts: Array<{ type: 'text'; text: string }>;
+      }> = [];
+      let shouldInvalidateOrders = false;
+
+      for (const item of updates) {
+        if (
+          item.refundStatus !== 'refunded' &&
+          item.refundStatus !== 'rejected'
+        ) {
+          continue;
+        }
+
+        const timestamp = item.refundedAt || item.updatedAt;
+        const parsedTime = timestamp ? Date.parse(timestamp) : NaN;
+
+        if (
+          !Number.isNaN(parsedTime) &&
+          Date.now() - parsedTime > RECENT_REFUND_WINDOW_MS
+        ) {
+          continue;
+        }
+
+        const dedupeKey = `${item.orderNumber}:${item.refundStatus}:${
+          item.refundRequestId ?? timestamp ?? ''
+        }`;
+
+        if (seenNotificationsRef.current.has(dedupeKey)) {
+          continue;
+        }
+
+        seenNotificationsRef.current.add(dedupeKey);
+        shouldInvalidateOrders = true;
+
+        const formattedAmount = `$${Number(item.amount || 0).toFixed(2)}`;
+
+        const refPart = item.refundRequestId
+          ? ` (${item.refundRequestId})`
+          : '';
+
+        const chatText =
+          item.refundStatus === 'refunded'
+            ? `Refund Update: Good news! Your refund request${refPart} for order ${item.orderNumber} (${formattedAmount}) has been approved by our team. Your order status is now Refunded.`
+            : `Refund Update: Your refund request${refPart} for order ${
+                item.orderNumber
+              } was declined by our team.${
+                item.rejectionNote ? ` Note: ${item.rejectionNote}` : ''
+              }`;
+
+        newMessages.push({
+          id: `refund-update-${item.orderNumber}-${
+            item.refundStatus
+          }-${Date.now()}`,
+          role: 'assistant',
+          parts: [{ type: 'text', text: chatText }],
+        });
+
+        showNotification(
+          item.refundStatus === 'refunded'
+            ? `Refund approved for ${item.orderNumber} (${formattedAmount}).`
+            : `Refund request for ${item.orderNumber} was declined.`,
+          item.refundStatus === 'refunded' ? 'success' : 'error',
+        );
+      }
+
+      if (newMessages.length > 0) {
+        if (storageKey && typeof window !== 'undefined') {
+          try {
+            window.localStorage.setItem(
+              storageKey,
+              JSON.stringify(
+                Array.from(seenNotificationsRef.current).slice(-50),
+              ),
+            );
+          } catch {
+            // Ignore localStorage quota errors.
+          }
+        }
+
+        setMessages((prev) => [...prev, ...newMessages]);
+
+        if (!isOpen) {
+          setUnreadCount((count) => count + newMessages.length);
+        }
+      }
+
+      if (shouldInvalidateOrders) {
+        void queryClient.invalidateQueries({ queryKey: ['orders'] });
+      }
+    } catch {
+      // Polling failures are transient; retry on next interval.
+    }
+  }, [
+    isOpen,
+    queryClient,
+    setMessages,
+    showNotification,
+    storageKey,
+    user?.id,
+  ]);
+
+  useEffect(() => {
+    if (!user?.id) {
+      setHasPendingRefund(false);
+      setUnreadCount(0);
+
+      return;
+    }
+
+    void checkRefundUpdates();
+
+    const intervalMs = hasPendingRefund || isOpen ? 4000 : 15000;
+
+    const intervalId = window.setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        void checkRefundUpdates();
+      }
+    }, intervalMs);
+
+    const handleFocusOrVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        void checkRefundUpdates();
+      }
+    };
+
+    window.addEventListener('focus', handleFocusOrVisibility);
+    document.addEventListener('visibilitychange', handleFocusOrVisibility);
+
+    return () => {
+      window.clearInterval(intervalId);
+      window.removeEventListener('focus', handleFocusOrVisibility);
+      document.removeEventListener('visibilitychange', handleFocusOrVisibility);
+    };
+  }, [checkRefundUpdates, hasPendingRefund, isOpen, user?.id]);
+
+  useEffect(() => {
+    if (prevStatusRef.current !== 'ready' && status === 'ready' && user?.id) {
+      void checkRefundUpdates();
+    }
+    prevStatusRef.current = status;
+  }, [checkRefundUpdates, status, user?.id]);
+
+  useEffect(() => {
+    if (isOpen && unreadCount > 0) {
+      setUnreadCount(0);
+    }
+  }, [isOpen, unreadCount]);
 
   const isBusy = status === 'submitted' || status === 'streaming';
   const lastMessage = messages[messages.length - 1];
@@ -163,9 +392,17 @@ export const ChatWidget = () => {
           onClick={() => setIsOpen(true)}
           aria-label="Open AI support chat"
           aria-expanded={false}
-          className="h-14 w-14 rounded-full bg-primary text-white shadow-xl hover:bg-primary/90 hover:scale-105 transition-transform duration-200 motion-reduce:transition-none"
+          className="relative h-14 w-14 rounded-full bg-primary text-white shadow-xl hover:bg-primary/90 hover:scale-105 transition-transform duration-200 motion-reduce:transition-none"
         >
           <MessageCircle className="h-6 w-6" aria-hidden="true" />
+          {unreadCount > 0 && (
+            <span
+              aria-label={`${unreadCount} unread refund notification`}
+              className="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-emerald-500 px-1 text-[11px] font-bold text-white ring-2 ring-white"
+            >
+              {unreadCount}
+            </span>
+          )}
         </Button>
       </div>
     );
