@@ -19,8 +19,8 @@ import { cn } from '@/lib/utils';
 
 const QUICK_PROMPTS = [
   'What categories do you have?',
-  'Show me available smartphones',
-  'What products are under $100?',
+  'Show me available audio products',
+  'What is the delivery timeframe?',
 ];
 
 const getErrorMessage = (error: Error): string => {
@@ -29,10 +29,24 @@ const getErrorMessage = (error: Error): string => {
 
     if (parsed?.error) return parsed.error;
   } catch {
-    // Use raw message when not JSON.
+    // Fall back to sanitized message check below.
   }
 
-  return error.message || 'Something went wrong. Please try again.';
+  const raw = (error.message || '').toLowerCase();
+
+  if (
+    raw.includes('<!doctype') ||
+    raw.includes('<html') ||
+    raw.includes('failed to fetch') ||
+    raw.includes('network')
+  ) {
+    return 'Unable to connect right now. Please check your connection and try again.';
+  }
+
+  return (
+    error.message ||
+    'We could not process your request right now. Please try again.'
+  );
 };
 
 export const ChatWidget = () => {
@@ -47,6 +61,7 @@ export const ChatWidget = () => {
   const {
     messages,
     sendMessage,
+    regenerate,
     status,
     error,
     stop,
@@ -235,7 +250,7 @@ export const ChatWidget = () => {
       </div>
 
       {/* Scrollable conversation area */}
-      <div className="flex-1 overflow-y-auto overscroll-contain bg-gray-50/70 dark:bg-gray-950/40 px-4 py-4">
+      <div className="flex-1 overflow-y-auto overscroll-contain bg-gray-50 dark:bg-gray-950 px-4 py-4">
         <div
           className={cn(
             'flex flex-col gap-3',
@@ -248,8 +263,9 @@ export const ChatWidget = () => {
                 <div className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary mt-0.5">
                   <Bot className="h-4 w-4" aria-hidden="true" />
                 </div>
-                <div className="rounded-2xl rounded-tl-sm bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 px-3.5 py-2.5 text-sm text-gray-800 dark:text-gray-100 shadow-sm font-noto">
-                  Hi there! How can I help you with e-com today?
+                <div className="rounded-2xl rounded-tl-sm bg-white dark:bg-gray-800 border border-gray-100 dark:border-gray-700 px-3.5 py-2.5 text-sm text-gray-800 dark:text-gray-100 shadow-sm font-noto leading-relaxed">
+                  Welcome to e-com! Ask me about products, categories, prices,
+                  or your order status when signed in.
                 </div>
               </div>
 
@@ -323,9 +339,21 @@ export const ChatWidget = () => {
           {error && (
             <div
               role="alert"
-              className="rounded-lg border border-red-200 bg-red-50 dark:bg-red-950/40 dark:border-red-800 px-3 py-2 text-xs text-red-700 dark:text-red-300 font-noto"
+              className="rounded-lg border border-red-200 bg-red-50 dark:bg-red-950/40 dark:border-red-800 px-3 py-2.5 text-xs text-red-700 dark:text-red-300 font-noto flex items-center justify-between gap-2"
             >
-              {getErrorMessage(error)}
+              <span>{getErrorMessage(error)}</span>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => {
+                  clearError();
+                  void regenerate();
+                }}
+                className="h-7 px-2.5 text-xs border-red-300 text-red-700 hover:bg-red-100 shrink-0"
+              >
+                Retry
+              </Button>
             </div>
           )}
 

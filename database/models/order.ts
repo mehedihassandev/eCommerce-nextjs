@@ -1,5 +1,7 @@
 import { model, models, Schema } from 'mongoose';
 
+import { ORDER_STATUS_VALUES, REFUND_STATUS_VALUES } from '@/lib/order-utils';
+
 const OrderItemSchema = new Schema(
   {
     productId: {
@@ -61,9 +63,21 @@ const OrderSchema = new Schema(
     pricing: { type: OrderPricingSchema, required: true },
     status: {
       type: String,
-      enum: ['placed', 'processing', 'shipped', 'delivered', 'cancelled'],
+      enum: ORDER_STATUS_VALUES,
       default: 'placed',
     },
+    refundStatus: {
+      type: String,
+      enum: REFUND_STATUS_VALUES,
+      default: 'none',
+    },
+    activeRefundRequestId: { type: String, default: null },
+    refundedAt: { type: Date, default: null },
+    refundApprovedBy: { type: String, default: '' },
+    refundAmount: { type: Number, default: null },
+    refundReason: { type: String, default: '' },
+    refundRejectedBy: { type: String, default: '' },
+    refundRejectionNote: { type: String, default: '' },
     placedAt: { type: Date, required: true, default: Date.now },
     estimatedDeliveryStart: { type: Date, required: true },
     estimatedDeliveryEnd: { type: Date, required: true },

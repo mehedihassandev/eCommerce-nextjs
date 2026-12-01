@@ -8,6 +8,12 @@ import connect from '@/database/db';
 import Order from '@/database/models/order';
 import Product from '@/database/models/product';
 import User from '@/database/models/user';
+import {
+  handleApiError,
+  parseJsonBody,
+  PRIVATE_NO_STORE_HEADERS,
+  sanitizeOrderForClient,
+} from '@/lib/api-response';
 import { getAuthenticatedUser } from '@/lib/auth';
 import {
   calculateOrderSummary,
@@ -63,7 +69,7 @@ export async function GET() {
   if (!user) {
     return NextResponse.json(
       { error: 'Authentication required to view orders.' },
-      { status: 401 },
+      { status: 401, headers: PRIVATE_NO_STORE_HEADERS },
     );
   }
 
@@ -71,17 +77,16 @@ export async function GET() {
     await connect();
 
     const orders = await Order.find({ userId: user.id })
+      .select('-userId -shippingAddress -__v')
       .sort({ placedAt: -1 })
       .lean();
 
-    return NextResponse.json({ orders }, { status: 200 });
-  } catch (error) {
-    console.error('Get orders error:', error);
-
     return NextResponse.json(
-      { error: 'Failed to load orders.' },
-      { status: 500 },
+      { orders },
+      { status: 200, headers: PRIVATE_NO_STORE_HEADERS },
     );
+  } catch (error) {
+    return handleApiError(error, 'Failed to load orders.', 'Get orders');
   }
 }
 
@@ -91,13 +96,18 @@ export async function POST(req: Request) {
   if (!user) {
     return NextResponse.json(
       { error: 'You must be logged in to place an order.' },
-      { status: 401 },
+      { status: 401, headers: PRIVATE_NO_STORE_HEADERS },
     );
   }
 
+  const parsedBody = await parseJsonBody(req);
+
+  if (!parsedBody.ok) {
+    return parsedBody.response;
+  }
+
   try {
-    const body = await req.json();
-    const parsed = createOrderSchema.safeParse(body);
+    const parsed = createOrderSchema.safeParse(parsedBody.data);
 
     if (!parsed.success) {
       return NextResponse.json(
@@ -209,13 +219,15 @@ export async function POST(req: Request) {
       },
     });
 
-    return NextResponse.json({ order: createdOrder }, { status: 201 });
-  } catch (error) {
-    console.error('Create order error:', error);
-
     return NextResponse.json(
-      { error: 'Failed to place order.' },
-      { status: 500 },
+      {
+        order: sanitizeOrderForClient(
+          createdOrder.toObject() as unknown as Record<string, unknown>,
+        ),
+      },
+      { status: 201, headers: PRIVATE_NO_STORE_HEADERS },
     );
+  } catch (error) {
+    return handleApiError(error, 'Failed to place order.', 'Create order');
   }
 }

@@ -14,6 +14,7 @@ export const ROUTER = {
   LOGIN: 'login',
   REGISTER: 'register',
   ORDERS: 'orders',
+  ADMIN: 'admin',
 };
 
 export const LINK = {

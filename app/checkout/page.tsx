@@ -40,7 +40,11 @@ export default function Checkout() {
   const { cartItems, removeFromCart, updateQuantity } = useCartStore();
   const { user } = useAuth();
 
-  const { data, isLoading } = useQuery({
+  const {
+    data,
+    isLoading,
+    isError: isProductsError,
+  } = useQuery({
     queryKey: ['products', limit, offset],
     queryFn: () => {
       const params = new URLSearchParams();
@@ -371,13 +375,14 @@ export default function Checkout() {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-x-5 gap-y-8 mt-6">
             {isLoading
-              ? Array.from({ length: 8 }).map((_, index) => (
+              ? Array.from({ length: 4 }).map((_, index) => (
                   <ProductCardSkeleton key={index} />
                 ))
-              : data &&
+              : !isProductsError &&
+                data &&
                 data.map((product: IProduct, index: number) => (
                   <ProductCard
-                    key={index}
+                    key={product._id ?? index}
                     data={product}
                     handleNavigateToProduct={() =>
                       handleNavigateToProduct(product)

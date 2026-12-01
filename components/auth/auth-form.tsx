@@ -71,13 +71,15 @@ export const AuthForm = ({ mode }: IAuthFormProps) => {
         body: JSON.stringify(payload),
       });
 
-      const data = (await res.json()) as {
+      const data = (await res.json().catch(() => ({}))) as {
         user?: unknown;
         error?: string;
       };
 
       if (!res.ok) {
-        setErrorMessage(data.error ?? 'Authentication failed.');
+        setErrorMessage(
+          data.error ?? 'Authentication failed. Please check your details.',
+        );
 
         return;
       }
@@ -86,7 +88,9 @@ export const AuthForm = ({ mode }: IAuthFormProps) => {
       router.push(redirectPath);
       router.refresh();
     } catch {
-      setErrorMessage('Network error. Please try again.');
+      setErrorMessage(
+        'Unable to connect right now. Please check your connection and try again.',
+      );
     } finally {
       setIsSubmitting(false);
     }
@@ -98,7 +102,7 @@ export const AuthForm = ({ mode }: IAuthFormProps) => {
 
   return (
     <div className="min-h-[80vh] flex items-center justify-center px-4 pt-28 pb-12">
-      <Card className="w-full max-w-md shadow-lg">
+      <Card className="w-full max-w-md border-gray-200/90 shadow-lg">
         <CardHeader className="space-y-1 text-center">
           <CardTitle className="text-3xl font-playfair font-bold">
             {isRegister ? 'Create your account' : 'Sign in to e-com'}

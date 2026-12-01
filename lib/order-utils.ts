@@ -1,3 +1,73 @@
+export const ORDER_STATUS_VALUES = [
+  'pending',
+  'order_received',
+  'placed',
+  'processing',
+  'shipped',
+  'completed',
+  'delivered',
+  'cancelled',
+  'refunded',
+] as const;
+
+export type OrderStatusValue = (typeof ORDER_STATUS_VALUES)[number];
+
+export const ORDER_STATUS_LABELS: Record<OrderStatusValue, string> = {
+  pending: 'Pending',
+  order_received: 'Order Received',
+  placed: 'Placed',
+  processing: 'Processing',
+  shipped: 'Shipped',
+  completed: 'Completed',
+  delivered: 'Delivered',
+  cancelled: 'Cancelled',
+  refunded: 'Refunded',
+};
+
+export const REFUND_STATUS_VALUES = [
+  'none',
+  'pending_approval',
+  'refunded',
+  'rejected',
+] as const;
+
+export type RefundStatusValue = (typeof REFUND_STATUS_VALUES)[number];
+
+export const REFUND_STATUS_LABELS: Record<RefundStatusValue, string> = {
+  none: 'None',
+  pending_approval: 'Refund Pending Approval',
+  refunded: 'Refunded',
+  rejected: 'Refund Rejected',
+};
+
+export const formatRefundStatus = (status?: string | null): string => {
+  if (!status || status === 'none') {
+    return '';
+  }
+
+  const label = REFUND_STATUS_LABELS[status as RefundStatusValue];
+
+  if (label) {
+    return label;
+  }
+
+  return status.charAt(0).toUpperCase() + status.slice(1).replace(/_/g, ' ');
+};
+
+export const formatOrderStatus = (status?: string | null): string => {
+  if (!status) {
+    return 'Pending';
+  }
+
+  const label = ORDER_STATUS_LABELS[status as OrderStatusValue];
+
+  if (label) {
+    return label;
+  }
+
+  return status.charAt(0).toUpperCase() + status.slice(1).replace(/_/g, ' ');
+};
+
 export const roundCurrency = (amount: number): number =>
   Math.round(amount * 100) / 100;
 

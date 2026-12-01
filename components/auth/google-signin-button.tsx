@@ -60,10 +60,10 @@ export const GoogleSignInButton = ({
         body: JSON.stringify({ idToken }),
       });
 
-      const data = (await res.json()) as { error?: string };
+      const data = (await res.json().catch(() => ({}))) as { error?: string };
 
       if (!res.ok) {
-        onError?.(data.error ?? 'Google sign-in failed.');
+        onError?.(data.error ?? 'Google sign-in failed. Please try again.');
 
         return;
       }

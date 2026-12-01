@@ -95,11 +95,11 @@ export const Header = () => {
         isScrolled || !isHome ? 'bg-white' : 'bg-black/65  backdrop-blur-md',
       )}
     >
-      <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center">
-        <div className="flex items-center justify-between">
+      <div className="max-w-screen-2xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex justify-between items-center gap-4">
+        <div className="flex items-center justify-between shrink-0">
           <span
             className={cn(
-              'text-3xl font-bold cursor-pointer font-noto text-primary',
+              'text-3xl font-bold cursor-pointer font-noto text-primary whitespace-nowrap',
             )}
             onClick={() => navigate.push(ROUTER.HOME)}
           >
@@ -158,7 +158,7 @@ export const Header = () => {
             </NavigationMenuList>
           </NavigationMenu>
         </nav>
-        <div className="flex items-center space-x-5">
+        <div className="flex items-center space-x-3 lg:space-x-5 shrink-0">
           {navItems.map(
             (item, index) =>
               item.ariaLabel && (
@@ -213,7 +213,7 @@ export const Header = () => {
                       {userInitial}
                     </AvatarFallback>
                   </Avatar>
-                  <span className="text-sm font-noto max-w-[120px] truncate">
+                  <span className="hidden lg:inline text-sm font-noto max-w-[120px] truncate">
                     {user.name || user.username}
                   </span>
                 </Button>

@@ -191,7 +191,7 @@ const BillingDetailsContent = () => {
         }),
       });
 
-      const result = (await res.json()) as {
+      const result = (await res.json().catch(() => ({}))) as {
         order?: { _id: string };
         error?: string;
       };
@@ -207,7 +207,9 @@ const BillingDetailsContent = () => {
       }
 
       if (!res.ok || !result.order) {
-        setSubmitError(result.error ?? 'Failed to place order.');
+        setSubmitError(
+          result.error ?? 'Unable to place your order. Please try again.',
+        );
 
         return;
       }
@@ -227,7 +229,7 @@ const BillingDetailsContent = () => {
 
   if (isAuthLoading) {
     return (
-      <ContentWrapper className="mt-8">
+      <ContentWrapper className="pt-24 md:pt-28">
         <div className="py-16 text-center font-noto text-muted-foreground">
           Checking your session...
         </div>
@@ -239,7 +241,7 @@ const BillingDetailsContent = () => {
     const returnUrl = `/${LINK.CHECKOUT}/${LINK.BILLING_DETAILS}`;
 
     return (
-      <ContentWrapper className="mt-8">
+      <ContentWrapper className="pt-24 md:pt-28">
         <div className="mb-8">
           <CustomBreadcrumb />
         </div>
@@ -298,7 +300,7 @@ const BillingDetailsContent = () => {
 
   if (cartItems.length === 0) {
     return (
-      <ContentWrapper className="mt-8">
+      <ContentWrapper className="pt-24 md:pt-28">
         <div className="mb-8">
           <CustomBreadcrumb />
         </div>
@@ -321,7 +323,7 @@ const BillingDetailsContent = () => {
   return (
     <>
       {isSubmitting && <Loader variant="order" />}
-      <ContentWrapper className="mt-8">
+      <ContentWrapper className="pt-24 md:pt-28">
         <div className="mb-12">
           <CustomBreadcrumb />
         </div>
@@ -340,14 +342,15 @@ const BillingDetailsContent = () => {
                   <button
                     key={index}
                     type="button"
+                    aria-pressed={selectedMethod === method.name}
                     className={cn(
-                      'flex flex-col items-center justify-center p-4 h-28 w-full border shadow-sm hover:shadow-md transition-shadow text-center text-sm font-playfair font-bold rounded-md',
+                      'flex flex-col items-center justify-center p-4 h-28 w-full border shadow-sm hover:shadow-md transition-all text-center text-sm font-playfair font-bold rounded-md',
                       method.disable
                         ? 'bg-slate-100 cursor-not-allowed opacity-60'
                         : '',
                       selectedMethod === method.name
-                        ? 'bg-primary text-white border-primary'
-                        : 'bg-white',
+                        ? 'bg-primary text-white border-primary ring-2 ring-primary/25'
+                        : 'bg-white hover:border-primary/50',
                     )}
                     disabled={method.disable}
                     onClick={() => {

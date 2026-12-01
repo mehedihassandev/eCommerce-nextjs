@@ -5,6 +5,11 @@ import { z } from 'zod';
 
 import connect from '@/database/db';
 import User from '@/database/models/user';
+import {
+  handleApiError,
+  parseJsonBody,
+  PRIVATE_NO_STORE_HEADERS,
+} from '@/lib/api-response';
 import { createSessionToken, sanitizeUser, setSessionCookie } from '@/lib/auth';
 
 const loginSchema = z.object({
@@ -13,14 +18,19 @@ const loginSchema = z.object({
 });
 
 export async function POST(req: Request) {
+  const parsedBody = await parseJsonBody(req);
+
+  if (!parsedBody.ok) {
+    return parsedBody.response;
+  }
+
   try {
-    const body = await req.json();
-    const parsed = loginSchema.safeParse(body);
+    const parsed = loginSchema.safeParse(parsedBody.data);
 
     if (!parsed.success) {
       return NextResponse.json(
         { error: parsed.error.issues[0]?.message ?? 'Invalid credentials.' },
-        { status: 400 },
+        { status: 400, headers: PRIVATE_NO_STORE_HEADERS },
       );
     }
 
@@ -33,7 +43,7 @@ export async function POST(req: Request) {
     if (!user) {
       return NextResponse.json(
         { error: 'Invalid email or password.' },
-        { status: 401 },
+        { status: 401, headers: PRIVATE_NO_STORE_HEADERS },
       );
     }
 
@@ -43,7 +53,7 @@ export async function POST(req: Request) {
           error:
             'This account uses Google sign-in. Please continue with Google.',
         },
-        { status: 401 },
+        { status: 401, headers: PRIVATE_NO_STORE_HEADERS },
       );
     }
 
@@ -52,7 +62,7 @@ export async function POST(req: Request) {
     if (!isMatch) {
       return NextResponse.json(
         { error: 'Invalid email or password.' },
-        { status: 401 },
+        { status: 401, headers: PRIVATE_NO_STORE_HEADERS },
       );
     }
 
@@ -66,15 +76,13 @@ export async function POST(req: Request) {
 
     const response = NextResponse.json(
       { user: sanitizeUser(user) },
-      { status: 200 },
+      { status: 200, headers: PRIVATE_NO_STORE_HEADERS },
     );
 
     setSessionCookie(response, token);
 
     return response;
   } catch (error) {
-    console.error('Login error:', error);
-
-    return NextResponse.json({ error: 'Failed to sign in.' }, { status: 500 });
+    return handleApiError(error, 'Failed to sign in.', 'Login');
   }
 }

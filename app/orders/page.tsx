@@ -11,11 +11,13 @@ import CustomBreadcrumb from '@/components/custom-breadcrumb';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { useAuth } from '@/hooks/useAuth/useAuth';
+import { formatOrderStatus, formatRefundStatus } from '@/lib/order-utils';
 
 interface OrderSummaryRecord {
   _id: string;
   orderNumber: string;
   status: string;
+  refundStatus?: string;
   paymentMethod: string;
   placedAt: string;
   estimatedDeliveryStart: string;
@@ -41,7 +43,12 @@ const formatDate = (iso: string) =>
 export default function OrdersPage() {
   const { user, isLoading: isAuthLoading } = useAuth();
 
-  const { data: orders = [], isLoading: isOrdersLoading } = useQuery({
+  const {
+    data: orders = [],
+    isLoading: isOrdersLoading,
+    isError,
+    refetch,
+  } = useQuery({
     queryKey: ['orders', user?.id],
     enabled: !!user,
     queryFn: async () => {
@@ -51,7 +58,8 @@ export default function OrdersPage() {
       });
 
       if (!res.ok) {
-        throw new Error('Failed to load orders.');
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        throw new Error(body.error ?? 'Failed to load orders.');
       }
 
       const data = (await res.json()) as { orders: OrderSummaryRecord[] };
@@ -62,7 +70,7 @@ export default function OrdersPage() {
 
   if (isAuthLoading) {
     return (
-      <ContentWrapper className="mt-12">
+      <ContentWrapper className="pt-24 md:pt-28">
         <p className="py-12 text-center font-noto text-muted-foreground">
           Loading...
         </p>
@@ -72,7 +80,7 @@ export default function OrdersPage() {
 
   if (!user) {
     return (
-      <ContentWrapper className="mt-12">
+      <ContentWrapper className="pt-24 md:pt-28">
         <div className="mb-8">
           <CustomBreadcrumb />
         </div>
@@ -100,7 +108,7 @@ export default function OrdersPage() {
   }
 
   return (
-    <ContentWrapper className="mt-12">
+    <ContentWrapper className="pt-24 md:pt-28">
       <div className="mb-6">
         <CustomBreadcrumb />
       </div>
@@ -110,6 +118,23 @@ export default function OrdersPage() {
         <p className="font-noto text-muted-foreground">
           Loading your orders...
         </p>
+      ) : isError ? (
+        <Card className="p-8 text-center space-y-4 border-red-200 bg-red-50/50">
+          <h2 className="text-2xl font-playfair font-semibold text-gray-900">
+            Unable to load your orders
+          </h2>
+          <p className="text-sm text-muted-foreground font-noto">
+            Please try again in a moment.
+          </p>
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() => void refetch()}
+            className="font-poppins"
+          >
+            Try Again
+          </Button>
+        </Card>
       ) : orders.length === 0 ? (
         <Card className="p-10 text-center space-y-4">
           <Package className="mx-auto h-12 w-12 text-muted-foreground" />
@@ -127,16 +152,26 @@ export default function OrdersPage() {
       ) : (
         <div className="space-y-4">
           {orders.map((order) => (
-            <Card key={order._id} className="shadow-sm">
+            <Card
+              key={order._id}
+              className="shadow-sm hover:shadow-md transition-shadow"
+            >
               <CardContent className="p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
                 <div className="space-y-1.5 font-noto">
-                  <div className="flex items-center gap-3">
+                  <div className="flex flex-wrap items-center gap-3">
                     <span className="font-bold text-lg font-playfair">
                       {order.orderNumber}
                     </span>
-                    <span className="rounded-full bg-primary/15 text-primary px-2.5 py-0.5 text-xs font-semibold capitalize">
-                      {order.status}
+                    <span className="rounded-full bg-primary/15 text-primary px-2.5 py-0.5 text-xs font-semibold">
+                      {formatOrderStatus(order.status)}
                     </span>
+                    {order.refundStatus &&
+                      order.refundStatus !== 'none' &&
+                      order.status !== 'refunded' && (
+                        <span className="rounded-full bg-amber-100 text-amber-800 px-2.5 py-0.5 text-xs font-semibold">
+                          {formatRefundStatus(order.refundStatus)}
+                        </span>
+                      )}
                   </div>
                   <p className="text-sm text-muted-foreground">
                     Placed on {formatDate(order.placedAt)} •{' '}

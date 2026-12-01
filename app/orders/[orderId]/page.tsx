@@ -3,21 +3,26 @@
 import Link from 'next/link';
 import { useParams, useSearchParams } from 'next/navigation';
 
-import { Suspense } from 'react';
-import { useQuery } from '@tanstack/react-query';
-import { Calendar, CheckCircle2, Lock } from 'lucide-react';
+import { FormEvent, Suspense, useState } from 'react';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Calendar, CheckCircle2, Lock, RotateCcw } from 'lucide-react';
 
 import { LINK } from '@/app/navigation/router';
 import { ContentWrapper } from '@/components/content-wrapper/content-wrapper';
 import CustomBreadcrumb from '@/components/custom-breadcrumb';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
 import { useAuth } from '@/hooks/useAuth/useAuth';
+import { formatOrderStatus, formatRefundStatus } from '@/lib/order-utils';
 
 interface OrderDetailRecord {
   _id: string;
   orderNumber: string;
   status: string;
+  refundStatus?: string;
+  activeRefundRequestId?: string | null;
+  refundRejectionNote?: string;
   paymentMethod: string;
   promoCode?: string;
   placedAt: string;
@@ -66,6 +71,10 @@ const OrderDetailContent = () => {
   const justPlaced = searchParams.get('placed') === '1';
 
   const { user, isLoading: isAuthLoading } = useAuth();
+  const queryClient = useQueryClient();
+  const [showRefundForm, setShowRefundForm] = useState(false);
+  const [refundReason, setRefundReason] = useState('');
+  const [refundNotice, setRefundNotice] = useState<string | null>(null);
 
   const {
     data: order,
@@ -91,9 +100,48 @@ const OrderDetailContent = () => {
     },
   });
 
+  const refundMutation = useMutation({
+    mutationFn: async (reasonText: string) => {
+      const res = await fetch(`/api/orders/${orderId}/refund`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: JSON.stringify({ reason: reasonText }),
+      });
+
+      const body = (await res.json().catch(() => ({}))) as {
+        error?: string;
+        message?: string;
+      };
+
+      if (!res.ok) {
+        throw new Error(body.error ?? 'Unable to submit refund request.');
+      }
+
+      return body;
+    },
+    onSuccess: (data) => {
+      setRefundNotice(
+        data.message ?? 'Refund request submitted and awaiting team approval.',
+      );
+      setRefundReason('');
+      setShowRefundForm(false);
+      void queryClient.invalidateQueries({
+        queryKey: ['orders', orderId, user?.id],
+      });
+      void queryClient.invalidateQueries({ queryKey: ['orders', user?.id] });
+    },
+  });
+
+  const handleRefundSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    if (refundReason.trim().length < 3) return;
+    refundMutation.mutate(refundReason.trim());
+  };
+
   if (isAuthLoading) {
     return (
-      <ContentWrapper className="mt-12">
+      <ContentWrapper className="pt-24 md:pt-28">
         <p className="py-12 text-center font-noto text-muted-foreground">
           Loading...
         </p>
@@ -103,7 +151,7 @@ const OrderDetailContent = () => {
 
   if (!user) {
     return (
-      <ContentWrapper className="mt-12">
+      <ContentWrapper className="pt-24 md:pt-28">
         <Card className="max-w-lg mx-auto text-center">
           <CardHeader>
             <Lock className="mx-auto h-10 w-10 text-primary mb-2" />
@@ -128,7 +176,7 @@ const OrderDetailContent = () => {
 
   if (isLoading) {
     return (
-      <ContentWrapper className="mt-12">
+      <ContentWrapper className="pt-24 md:pt-28">
         <p className="py-12 text-center font-noto text-muted-foreground">
           Loading order details...
         </p>
@@ -138,7 +186,7 @@ const OrderDetailContent = () => {
 
   if (error || !order) {
     return (
-      <ContentWrapper className="mt-12">
+      <ContentWrapper className="pt-24 md:pt-28">
         <Card className="max-w-lg mx-auto text-center p-8 space-y-4">
           <h2 className="text-2xl font-playfair font-bold">Order not found</h2>
           <p className="text-sm text-muted-foreground font-noto">
@@ -155,7 +203,7 @@ const OrderDetailContent = () => {
   }
 
   return (
-    <ContentWrapper className="mt-12">
+    <ContentWrapper className="pt-24 md:pt-28">
       <div className="mb-6">
         <CustomBreadcrumb />
       </div>
@@ -183,8 +231,8 @@ const OrderDetailContent = () => {
           </h1>
           <p className="text-sm text-muted-foreground font-noto">
             Placed on {formatDate(order.placedAt)} • Status:{' '}
-            <span className="capitalize font-semibold text-primary">
-              {order.status}
+            <span className="font-semibold text-primary">
+              {formatOrderStatus(order.status)}
             </span>
           </p>
         </div>
@@ -193,7 +241,7 @@ const OrderDetailContent = () => {
         </Button>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 font-noto">
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 items-start font-noto">
         <Card className="md:col-span-2">
           <CardHeader>
             <CardTitle className="font-playfair text-xl">Items</CardTitle>
@@ -243,17 +291,20 @@ const OrderDetailContent = () => {
                 <p className="text-muted-foreground">{order.paymentMethod}</p>
               </div>
               <div>
-                <p className="font-semibold">Shipping Address</p>
+                <p className="font-semibold">Delivery Destination</p>
                 <p className="text-muted-foreground">
                   {order.shippingAddress.firstName}{' '}
                   {order.shippingAddress.lastName}
                   <br />
-                  {order.shippingAddress.address}
-                  <br />
                   {order.shippingAddress.state}, {order.shippingAddress.zip},{' '}
                   {order.shippingAddress.country}
                   <br />
+                  {order.shippingAddress.address}
+                  <br />
                   {order.shippingAddress.phone} • {order.shippingAddress.email}
+                </p>
+                <p className="text-xs text-muted-foreground/80 mt-1">
+                  Contact and street details are masked for privacy.
                 </p>
               </div>
             </CardContent>
@@ -290,6 +341,113 @@ const OrderDetailContent = () => {
                 <span>Order Total</span>
                 <span>${order.pricing.orderTotal.toFixed(2)}</span>
               </div>
+            </CardContent>
+          </Card>
+
+          <Card>
+            <CardHeader>
+              <CardTitle className="font-playfair text-xl flex items-center gap-2">
+                <RotateCcw className="h-5 w-5 text-primary" />
+                Refunds
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-3 text-sm">
+              {refundNotice && (
+                <p className="rounded-md border border-primary/30 bg-primary/10 px-3 py-2 text-xs text-gray-800">
+                  {refundNotice}
+                </p>
+              )}
+
+              {order.status === 'refunded' ||
+              order.refundStatus === 'refunded' ? (
+                <p className="text-muted-foreground">
+                  This order has been refunded.
+                </p>
+              ) : order.refundStatus === 'pending_approval' ? (
+                <div className="space-y-1">
+                  <p className="font-semibold text-amber-700">
+                    {formatRefundStatus(order.refundStatus)}
+                  </p>
+                  {order.activeRefundRequestId && (
+                    <p className="text-xs text-muted-foreground">
+                      Reference: {order.activeRefundRequestId}
+                    </p>
+                  )}
+                  <p className="text-xs text-muted-foreground">
+                    Your refund request is awaiting human review by our team.
+                  </p>
+                </div>
+              ) : order.status === 'cancelled' ? (
+                <p className="text-muted-foreground">
+                  Cancelled orders are not eligible for refund requests.
+                </p>
+              ) : (
+                <>
+                  {order.refundStatus === 'rejected' && (
+                    <p className="text-xs text-red-600">
+                      Previous refund request was declined
+                      {order.refundRejectionNote
+                        ? `: ${order.refundRejectionNote}`
+                        : '.'}
+                    </p>
+                  )}
+                  {!showRefundForm ? (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      className="w-full"
+                      onClick={() => setShowRefundForm(true)}
+                    >
+                      Request Refund
+                    </Button>
+                  ) : (
+                    <form onSubmit={handleRefundSubmit} className="space-y-2.5">
+                      <Input
+                        value={refundReason}
+                        onChange={(e) => setRefundReason(e.target.value)}
+                        placeholder="Briefly explain why you want a refund"
+                        minLength={3}
+                        maxLength={500}
+                        required
+                      />
+                      {refundMutation.isError && (
+                        <p className="text-xs text-red-600">
+                          {refundMutation.error instanceof Error
+                            ? refundMutation.error.message
+                            : 'Failed to submit refund request.'}
+                        </p>
+                      )}
+                      <div className="flex gap-2">
+                        <Button
+                          type="submit"
+                          size="sm"
+                          disabled={
+                            refundMutation.isPending ||
+                            refundReason.trim().length < 3
+                          }
+                          className="text-white"
+                        >
+                          {refundMutation.isPending
+                            ? 'Submitting...'
+                            : 'Submit Request'}
+                        </Button>
+                        <Button
+                          type="button"
+                          variant="ghost"
+                          size="sm"
+                          onClick={() => {
+                            setShowRefundForm(false);
+                            refundMutation.reset();
+                          }}
+                        >
+                          Cancel
+                        </Button>
+                      </div>
+                    </form>
+                  )}
+                </>
+              )}
             </CardContent>
           </Card>
         </div>

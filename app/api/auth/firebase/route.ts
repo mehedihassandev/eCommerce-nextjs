@@ -6,6 +6,11 @@ import { z } from 'zod';
 import connect from '@/database/db';
 import User from '@/database/models/user';
 import {
+  handleApiError,
+  parseJsonBody,
+  PRIVATE_NO_STORE_HEADERS,
+} from '@/lib/api-response';
+import {
   createSessionToken,
   generateUniqueUsername,
   isDuplicateKeyError,
@@ -82,13 +87,18 @@ export async function POST(req: Request) {
         error:
           'Firebase Authentication is not configured yet. Add NEXT_PUBLIC_FIREBASE_* values to .env.',
       },
-      { status: 503 },
+      { status: 503, headers: PRIVATE_NO_STORE_HEADERS },
     );
   }
 
+  const parsedBody = await parseJsonBody(req);
+
+  if (!parsedBody.ok) {
+    return parsedBody.response;
+  }
+
   try {
-    const body = await req.json();
-    const parsed = firebaseLoginSchema.safeParse(body);
+    const parsed = firebaseLoginSchema.safeParse(parsedBody.data);
 
     if (!parsed.success) {
       return NextResponse.json(
@@ -97,7 +107,7 @@ export async function POST(req: Request) {
             parsed.error.issues[0]?.message ??
             'Invalid authentication payload.',
         },
-        { status: 400 },
+        { status: 400, headers: PRIVATE_NO_STORE_HEADERS },
       );
     }
 
@@ -105,13 +115,11 @@ export async function POST(req: Request) {
 
     try {
       claims = await verifyFirebaseIdToken(parsed.data.idToken, projectId);
-    } catch (verifyError) {
-      const message =
-        verifyError instanceof Error
-          ? verifyError.message
-          : 'Invalid or expired Firebase token.';
-
-      return NextResponse.json({ error: message }, { status: 401 });
+    } catch {
+      return NextResponse.json(
+        { error: 'Unable to verify Google sign-in token. Please try again.' },
+        { status: 401, headers: PRIVATE_NO_STORE_HEADERS },
+      );
     }
 
     const uid = claims.sub as string;
@@ -196,18 +204,17 @@ export async function POST(req: Request) {
 
     const response = NextResponse.json(
       { user: sanitizeUser(user) },
-      { status: 200 },
+      { status: 200, headers: PRIVATE_NO_STORE_HEADERS },
     );
 
     setSessionCookie(response, sessionToken);
 
     return response;
   } catch (error) {
-    console.error('Firebase auth error:', error);
-
-    return NextResponse.json(
-      { error: 'Failed to authenticate with Firebase.' },
-      { status: 500 },
+    return handleApiError(
+      error,
+      'Failed to authenticate with Firebase.',
+      'Firebase auth',
     );
   }
 }

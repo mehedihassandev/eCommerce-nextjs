@@ -6,6 +6,11 @@ import { z } from 'zod';
 import connect from '@/database/db';
 import User from '@/database/models/user';
 import {
+  handleApiError,
+  parseJsonBody,
+  PRIVATE_NO_STORE_HEADERS,
+} from '@/lib/api-response';
+import {
   createSessionToken,
   generateUniqueUsername,
   isDuplicateKeyError,
@@ -28,9 +33,14 @@ const registerSchema = z.object({
 });
 
 export async function POST(req: Request) {
+  const parsedBody = await parseJsonBody(req);
+
+  if (!parsedBody.ok) {
+    return parsedBody.response;
+  }
+
   try {
-    const body = await req.json();
-    const parsed = registerSchema.safeParse(body);
+    const parsed = registerSchema.safeParse(parsedBody.data);
 
     if (!parsed.success) {
       return NextResponse.json(
@@ -38,7 +48,7 @@ export async function POST(req: Request) {
           error:
             parsed.error.issues[0]?.message ?? 'Invalid registration data.',
         },
-        { status: 400 },
+        { status: 400, headers: PRIVATE_NO_STORE_HEADERS },
       );
     }
 
@@ -133,18 +143,13 @@ export async function POST(req: Request) {
 
     const response = NextResponse.json(
       { user: sanitizeUser(newUser) },
-      { status: 201 },
+      { status: 201, headers: PRIVATE_NO_STORE_HEADERS },
     );
 
     setSessionCookie(response, token);
 
     return response;
   } catch (error) {
-    console.error('Register error:', error);
-
-    return NextResponse.json(
-      { error: 'Failed to create account.' },
-      { status: 500 },
-    );
+    return handleApiError(error, 'Failed to create account.', 'Register');
   }
 }
